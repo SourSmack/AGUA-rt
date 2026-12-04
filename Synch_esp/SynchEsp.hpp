@@ -9,15 +9,30 @@
 #include "Mission.hpp"
 #include "Courier.hpp"
 #include "baseUart.hpp"
+/* template<
+    class Mission_t  ,
+    class Self,
+    bool (*TransportData)(Self&),
+    bool (*DestinationAvailable)(Self&) = nullptr,
+    bool (*SourceAvailable)(Self&) = nullptr
+>*/
+
+// SynchEsp< etl::string , 20 ,  Mission<TaskHandle_T> >   
+
+template< class self >
+inline constexpr bool updateLastRead( self& instance ){
+    // code 
+}
 
 template<
     class Message_t,
     size_t AnswerBuffSize,
-    // TODO implementation has to have DestinationAvailable to check wheter .begin() == .end() 
-    class Courier_t
+    template<class _mission_t , class _self , bool(*_transportData)(_self&) , bool(*_destinationAvailable)(_self&) = nullptr , bool(*_sourceAvailable)(_self&) = nullptr > class Courier_t   ,
+    bool (*DestinationAvailable)(auto&) = updateLastRead 
 >
-class SynchEsp : Uart<SynchEsp<Message_t, AnswerBuffSize, Courier_t>> {
+class SynchEsp : public  Uart<SynchEsp<Message_t, AnswerBuffSize,   Courier_t>> {
 private:
+    using Courier_t = Courier_t< gdybyDałosiejakowyciagnac ,  SynchEsp  , ... > ;
     uart_config_t uartCfg;
     uart_port_t uartNum;
     int rxPin{ 0 };
@@ -50,17 +65,20 @@ public:
              Courier_t &p_answerCourier,
              uint16_t p_messageSize);
 
-    enum {
+    enum class Mode : uint8_t {
         next = 0   ,
         newest = 1 << 1  } ;
 
     // should always be patternRecognition for Message_t 
-    bool recieve(Message_t * destination ,  uint8_t mode =  next  ){
-        if  ( !destination) return false ;
-        // TODO: check whether it was already read 
-        if ( mode == newest ){  *destination = answerBuffer.back() ;  return true ;} 
-        *destination = *lastRead ; 
-        if ( (lastRead + 1)  != answerBuffer.begin() ) ++lastRead ;
+    bool recieve(Message_t&  destination ,  Mode mode =  Mode::next  ){
+        if ( answerBuffer.empty() ) return false ;
+
+        if ( mode == Mode::newest ){
+            if ( lastRead == answerBuffer.begin() ) return false ;
+            destination = answerBuffer.back() ;  
+            return true ;
+        } 
+        destination = *lastRead++ ; 
         return true; 
 
     }
