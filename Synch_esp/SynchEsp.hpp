@@ -31,128 +31,7 @@ class SynchEsp;                                            // forward declaratio
 
     template< 
         class Mission_t , 
-        auto& Transport , 
-        auto& DestinationAvailable  =  detail::none, 
-        auto& SourceAvailable = detail::none 
-    >
-    struct RecipeCourier{
-        template< class Self >
-        using Courier = ::Courier< Mission_t , 
-                                   Self , 
-                                   detail::fnptr<Transport , Self>() , 
-                                   detail::fnptr<DestinationAvailable , Self>() , 
-                                   detail::fnptr<SourceAvailable , Self>()   > ;
-    };
-
-    template<
-        class Message_t,
-        std::size_t AnswerBuffSize,
-        class Recipe 
-    >
-    class SynchEsp : public  Uart<SynchEsp<Message_t, AnswerBuffSize,   Recipe >> {
-    private:
-        using Courier_t =  typename Recipe::template Courier< SynchEsp > ; 
-
-        uart_config_t uartCfg;
-        uart_port_t uartNum;
-        int rxPin{ 0 };
-        int txPin{ 0 };
-
-        Courier_t answerCourier;
-
-        uint16_t messageSize{ 0 };
-        using  TAnswerBuffer = etl::circular_buffer<Message_t, AnswerBuffSize> ;
-        
-        TAnswerBuffer answerBuffer{};
-
-        TAnswerBuffer::iterator  lastRead  = answerBuffer.begin() ; 
-
-
-        void verifyCourier(){
-            auto result = answerCourier.verifyStatus();
-            /* 
-               check whether a failure happened
-
-
-             */
-        }
-
-    public:
-        void store( const Message_t & msg ){
-            if ( answerBuffer.full() && answerBuffer.begin() == lastRead ){
-                ++lastRead ;
-            }
-            answerBuffer.push(msg) ;
-        }
-
-        SynchEsp(uart_config_t p_uartCfg,
-                 uart_port_t p_uartNum,
-                 int p_rxPin,
-                 int p_txPin,
-                 uint16_t p_messageSize);
-
-        enum class ReceiveMode : uint8_t {
-            next = 0   ,
-            newest = 1 << 1  } ;
-
-        // should always be patternRecognition for Message_t 
-        bool receive(Message_t&  destination ,  ReceiveMode mode =  ReceiveMode::next  ){
-            if ( answerBuffer.empty() ) return false ;
-
-            if ( mode == ReceiveMode::newest ){
-                if ( lastRead == answerBuffer.begin() ) return false ;
-                destination = answerBuffer.back() ;  
-                return true ;
-            } 
-            destination = *lastRead++ ; 
-            return true; 
-
-        }
-    };
-}
-#include "SynchEsp.cpp"
-#pragma once
-
-#include <cstdint>
-#include <etl/string.h>
-#include <etl/circular_buffer.h>
-#include <etl/circular_iterator.h>
-#include "driver/uart.h"
-
-#include "Mission.hpp"
-#include "Courier.hpp"
-#include "baseUart.hpp"
-
-
-
-namespace synch { 
-
-template <class Message_t, std::size_t AnswerBuffSize, class Recipe>
-class SynchEsp;                                            // forward declaration  
-
-    namespace detail {
-
-        struct None{};
-        inline  constexpr None none{} ;
-
-        template< auto& Fn , class Self >
-        inline constexpr bool (*fnptr())(Self&){
-            if constexpr ( std::is_same_v< std::decay_t<decltype(Fn)> ,  None> ) return nullptr ; 
-            else return static_cast<bool(*)(Self&)>  (Fn ) ; // specializing generic-lambda  
-            
-        }
-
-        inline constexpr auto  DefaultTransport = [](  auto& Instance ){
-            if constexpr ( 
-        };
-        inline constexpr bool DefaultCfg(void* arg){
-            
-        }
-    }
-
-    template< 
-        class Mission_t , 
-        const auto& Transport = DefaultTransport , 
+        const auto& Transport  , 
         const auto& DestinationAvailable  =  detail::none , 
         const auto& SourceAvailable = detail::none 
     >
@@ -165,18 +44,53 @@ class SynchEsp;                                            // forward declaratio
                                    detail::fnptr<SourceAvailable , Self>()   > ;
     };*/
 
-    struct DefaultUartCfg ; /*TODO move to .cpp {
+    struct DefaultConfig {
 
-    }; */
 
-    // camera.hpp
-    // SynchEsp< string , 24 , RecipeCourier< Mission< TaskHandle_t >>> camera ;
-    // RecipeCourier< Mission<TaskHandle_t> , [](){ ...  }  > 
-    //
+    }
+    // TODO leave declaration , move implementation to .cpp 
+    struct DefaultTransport {
+        template< class T > 
+        bool operator()( T& instance ) {
+            using Message_t = std::remove_reference_t<decltype(instance)>::Message_t;
+            uart_event_t event;
+            Message_t tempData ;
+
+            if ( !instance.uartPatternEvent( &event , portMAX_DELAY ) )
+                continue ;
+
+            if (event.type != UART_PATTERN_DET){
+                uart_flush_input(instance->uartNum);
+                continue;
+            }
+
+            int pos = uart_pattern_pop_pos(instance->uartNum);
+            if (pos == -1)
+                continue;
+
+            if (pos >= static_cast<int>(sizeof(tempData))){
+                uart_flush(instance->uartNum);
+                continue;
+            }
+
+            int readLen = uart_read_bytes(instance->uartNum, tempData, pos + 1, pdMS_TO_TICKS(100));// TODO right custom reader that utilites store()  -> stores directly 
+             
+            if (readLen >= 0){
+                tempData[readLen] = '\0';
+            }
+// operator* operator+  operator[] 
+            instance.store( tempData ) ;
+
+            instance.eventGroup().fromExecutionEvents.setBits( mission::fromExecutionEvents::  );
+
+        }
+    }; 
+
 
     template<
         class Message_t,
         std::size_t AnswerBuffSize,
+        class EventQueueHandle , 
         class UartConfig  = DefaultUartCfg, 
         class RecipeCourier = DeafultRecipeCourier    
     >
@@ -184,6 +98,7 @@ class SynchEsp;                                            // forward declaratio
     private:
         using Courier_t =  typename RecipeCourier::template Bind< SynchEsp > ; 
         // depending on implementation it takes different set of arguments for operator() 
+        using Message_t ;
         UartConfig config{} ;
 
         uart_config_t uartCfg;
@@ -217,10 +132,16 @@ class SynchEsp;                                            // forward declaratio
 
 
     public:
+        using 
         SynchEsp(uart_config_t p_uartCfg,
                  uart_port_t p_uartNum,
                  int p_rxPin,
-                 int p_txPin );
+                 int p_txPin ) : uartCfg( p_uartCfg ) , 
+                                 uartNum( p_uartNum ) ,
+                                 rxPin( p_rxPin ) ,
+                                 txPin( p_txPin ) ,
+                                 config( *this ) {}
+
 
         enum class ReceiveMode : uint8_t {
             next = 0   ,
