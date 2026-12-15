@@ -22,22 +22,19 @@ namespace Sync {
     //
     // EspUart is built from two bundles. Each has a default ( in the implementation , esp: SynchEsp.cpp ) ,
     // a single type is swapped by deriving from the default , a fully custom one is made with the factory:
-    //   struct MyPlatform : Sync::DefaultPlatformBundle { using Mutex = MyMutex ; } ;
-    //   struct MyFunctionality : Sync::DefaultFunctionalityBundle { using Transport = MyTransport ; } ;
+    //   struct MyPlatform : Sync::DefaultPlatformBundle { using Config = MyConfig ; } ;
+    //   struct MyFunctionality : Sync::DefaultFunctionalityBundle { using Mutex = MyMutex ; } ;
     //   Sync::EspUart< Msg , 32 >                                   - everything default
     //   Sync::EspUart< Msg , 32 , MyPlatform , MyFunctionality >    - own bundles
 
     // PlatformBundle - UART / OS side:
-    //   uartConfig_t , port_t , eventQueue_t - UART configuration , port number , UART event queue handle
-    //   Mutex        - default-constructible , lock() / unlock()
+    //   uartConfig_t , port_t - UART configuration , port number
     //   Config       - functor type: template<class Self> bool operator()( Self& ) - configures the UART ,
     //                  created on use ( Config{}( *this ) )
     template< class P >
     concept SynchPlatform = requires {
         typename P::uartConfig_t ;
         typename P::port_t ;
-        typename P::eventQueue_t ;
-        typename P::Mutex ;
         typename P::Config ;
     } ;
 
@@ -45,28 +42,34 @@ namespace Sync {
     template<
         class UartConfig_t ,
         class Port_t ,
-        class EventQueue_t ,
-        class Mutex_t ,
         class Config_t
     >
     struct PlatformBundle {
         using uartConfig_t = UartConfig_t ;
         using port_t       = Port_t ;
-        using eventQueue_t = EventQueue_t ;
-        using Mutex        = Mutex_t ;
         using Config       = Config_t ;
     };
 
     // FunctionalityBundle - the transfer task , passed on EspUart -> Courier -> Mission ( see CourierBundle ):
     //   TaskHandle , EventGroup , FromCaller , FromExecution - Mission
     //   Transport    - functor type: template<class Self> bool operator()( Self& ) - one transfer step
+    //   EventQueue   - UART event queue handle
+    //   Mutex        - default-constructible , lock() / unlock()
+    template< class F >
+    concept SynchFunctionality = CourierBundle< F > && requires {
+        typename F::EventQueue ;
+        typename F::Mutex ;
+    } ;
+
     // Fully custom FunctionalityBundle.
     template<
         class TaskHandle_t ,
         class EventGroup_t ,
         class FromCaller_t ,
         class FromExecution_t ,
-        class Transport_t
+        class Transport_t ,
+        class EventQueue_t ,
+        class Mutex_t
     >
     struct FunctionalityBundle {
         using TaskHandle    = TaskHandle_t ;
@@ -74,6 +77,8 @@ namespace Sync {
         using FromCaller    = FromCaller_t ;
         using FromExecution = FromExecution_t ;
         using Transport     = Transport_t ;
+        using EventQueue    = EventQueue_t ;
+        using Mutex         = Mutex_t ;
     };
 
     // Defaults - defined by the implementation ( esp: SynchEsp.cpp ).
@@ -89,8 +94,8 @@ namespace Sync {
     >
     class EspUart : public  Uart<EspUart<Message_t, AnswerBuffSize, Platform, Functionality>> {
         static_assert( SynchMessage< Message_t > , "EspUart: Message_t must be a Sync::Message< T , Terminator , NonTrivial >" ) ;
-        static_assert( SynchPlatform< Platform > , "EspUart: Platform must provide uartConfig_t , port_t , eventQueue_t , Mutex , Config" ) ;
-        static_assert( CourierBundle< Functionality > , "EspUart: Functionality must be a CourierBundle: TaskHandle , EventGroup , FromCaller , FromExecution , Transport" ) ;
+        static_assert( SynchPlatform< Platform > , "EspUart: Platform must provide uartConfig_t , port_t , Config" ) ;
+        static_assert( SynchFunctionality< Functionality > , "EspUart: Functionality must provide TaskHandle , EventGroup , FromCaller , FromExecution , Transport , EventQueue , Mutex" ) ;
 
     public:
         enum class ReceiveMode : uint8_t {
@@ -100,8 +105,8 @@ namespace Sync {
     private:
         using uartConfig_t = typename Platform::uartConfig_t ;
         using port_t       = typename Platform::port_t ;
-        using eventQueue_t = typename Platform::eventQueue_t ;
-        using Mutex        = typename Platform::Mutex ;
+        using eventQueue_t = typename Functionality::EventQueue ;
+        using Mutex        = typename Functionality::Mutex ;
         using UartConfig   = typename Platform::Config ;
         using Transport    = typename Functionality::Transport ;
 

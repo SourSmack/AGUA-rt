@@ -8,7 +8,7 @@
 #include "driver/uart.h"
 
 #include "Courier.hpp"   // Courier + DefaultCourierBundle (esp/freertos)
-#include "Mutex.hpp"     // FreeRTOSMutex (esp/freertos) - Platform::Mutex
+#include "Mutex.hpp"     // FreeRTOSMutex (esp/freertos) - Functionality::Mutex
 
 
 namespace Sync {
@@ -36,14 +36,16 @@ namespace Sync {
     // ---------------------------------------------------------------- default bundles
 
     // Sync::EspUart< Message_t , N > - DefaultPlatformBundle + DefaultFunctionalityBundle.
-    // Swap one type by deriving , e.g. struct MyPlatform : Sync::DefaultPlatformBundle { using Mutex = MyMutex ; } ;
-    struct DefaultPlatformBundle : PlatformBundle< uart_config_t , uart_port_t , QueueHandle_t ,
-                                                   FreeRTOSMutex , DefaultUartConfigFunc > {} ;
+    // Swap one type by deriving , e.g. struct MyPlatform : Sync::DefaultPlatformBundle { using Config = MyConfig ; } ;
+    struct DefaultPlatformBundle : PlatformBundle< uart_config_t , uart_port_t , DefaultUartConfigFunc > {} ;
 
-    // Courier's default Mission part ( FreeRTOS task + event group , courier event layouts ) + DefaultTransport.
-    // Swap one type by deriving , e.g. struct MyFunctionality : Sync::DefaultFunctionalityBundle { using Transport = MyTransport ; } ;
+    // Courier's default Mission part ( FreeRTOS task + event group , courier event layouts ) + DefaultTransport ,
+    // FreeRTOS UART event queue and mutex.
+    // Swap one type by deriving , e.g. struct MyFunctionality : Sync::DefaultFunctionalityBundle { using Mutex = MyMutex ; } ;
     struct DefaultFunctionalityBundle : DefaultCourierBundle {
-        using Transport = DefaultTransport ;
+        using Transport  = DefaultTransport ;
+        using EventQueue = QueueHandle_t ;
+        using Mutex      = FreeRTOSMutex ;
     } ;
 
     // ---------------------------------------------------------------- EspUart
