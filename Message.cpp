@@ -1,12 +1,9 @@
-// implementation of Sync::Message - platform independent.
-#include <atomic>
-#include <memory>
-#include <span>
+/* implementation of Agua::Message - platform independent. */
+namespace Agua {
 
+    /*-----------------------------------------------------------*/
 
-namespace Sync {
-
-    // ---------------------------------------------------------------- Message
+    /* Message */
 
     template< class T , int Terminator , class NonTrivial >
     std::uint16_t Message< T , Terminator , NonTrivial >::capacity() const {
@@ -20,13 +17,13 @@ namespace Sync {
     }
 
     template< class T , int Terminator , class NonTrivial >
-    std::span< std::byte > Message< T , Terminator , NonTrivial >::freeSpace() {
+    etl::span< std::byte > Message< T , Terminator , NonTrivial >::writableSpace() {
         std::byte *start ;
         if constexpr ( viaNonTrivial )
-            start = std::to_address( NonTrivial{}.directMemory( payload ) ) ;
+            start = NonTrivial{}.directMemory( payload ) ;
         else
-            start = reinterpret_cast< std::byte* >( &payload ) ;   // object representation - legal for trivially copyable T
-        return { start + writtenBytes() , static_cast< std::size_t >( capacity() - writtenBytes() ) } ;
+            start = reinterpret_cast< std::byte* >( &payload ) ;   /* object representation - legal for trivially copyable T */
+        return etl::span< std::byte >( start + writtenBytes() , static_cast< std::size_t >( capacity() - writtenBytes() ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
@@ -51,12 +48,12 @@ namespace Sync {
         if ( n > room ) n = room ;
 
         if constexpr ( Terminator != noTerminator ) {
-            const std::byte *frames = freeSpace().data() ;
+            const std::byte *frames = writableSpace().data() ;
             for ( std::uint16_t i { 0 } ; i < n ; ++i ) {
                 if ( frames[ i ] == static_cast< std::byte >( Terminator ) ) {
                     stateFlags.writtenBytes = static_cast< Counter >( writtenBytes() + i ) ;
                     markTerminated() ;
-                    return static_cast< std::uint16_t >( i + 1 ) ;   // terminator consumed , not stored
+                    return static_cast< std::uint16_t >( i + 1 ) ;   /* terminator consumed , not stored */
                 }
             }
         }
@@ -65,82 +62,96 @@ namespace Sync {
         return n ;
     }
 
-    // ---------------------------------------------------------------- Message: state flags
-    //
-    // Flags change atomically: EspUart changes them under its lock , but the user's free() doesn't
-    // take that lock. Message stays copyable ( atomic_ref , not std::atomic ).
+    /*-----------------------------------------------------------*/
+
+    /* Message: state flags
+     *
+     * Flags change atomically: the receiver changes them in its own task , the user's giveBack() in another one. */
+
+    template< class T , int Terminator , class NonTrivial >
+    Message< T , Terminator , NonTrivial >::StateFlags::StateFlags( const StateFlags &other ) noexcept
+        : writtenBytes( other.writtenBytes ) , flags( other.flags.load() ) {}
+
+    template< class T , int Terminator , class NonTrivial >
+    typename Message< T , Terminator , NonTrivial >::StateFlags &Message< T , Terminator , NonTrivial >::StateFlags::operator=( const StateFlags &other ) noexcept {
+        writtenBytes = other.writtenBytes ;
+        flags.store( other.flags.load() ) ;
+        return *this ;
+    }
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::markTerminated() {
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_or( StateFlags::terminated ) ;
+        stateFlags.flags.fetch_or( StateFlags::terminated ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     bool Message< T , Terminator , NonTrivial >::hasTerminator() const {
-        return ( std::atomic_ref< std::uint8_t >( const_cast< std::uint8_t& >( stateFlags.flags ) ).load() & StateFlags::terminated ) != 0 ;
+        return ( stateFlags.flags.load() & StateFlags::terminated ) != 0 ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::markPointerReceived() {
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_or( StateFlags::pointerReceived ) ;
+        stateFlags.flags.fetch_or( StateFlags::pointerReceived ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     bool Message< T , Terminator , NonTrivial >::isPointerReceived() const {
-        return ( std::atomic_ref< std::uint8_t >( const_cast< std::uint8_t& >( stateFlags.flags ) ).load() & StateFlags::pointerReceived ) != 0 ;
+        return ( stateFlags.flags.load() & StateFlags::pointerReceived ) != 0 ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    void Message< T , Terminator , NonTrivial >::free() {
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_and( static_cast< std::uint8_t >( ~StateFlags::pointerReceived ) ) ;
+    void Message< T , Terminator , NonTrivial >::giveBack() {
+        stateFlags.flags.fetch_and( static_cast< std::uint8_t >( ~StateFlags::pointerReceived ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::markUnread() {
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_or( StateFlags::unread ) ;
+        stateFlags.flags.fetch_or( StateFlags::unread ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::markRead() {
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_and( static_cast< std::uint8_t >( ~StateFlags::unread ) ) ;
+        stateFlags.flags.fetch_and( static_cast< std::uint8_t >( ~StateFlags::unread ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
     bool Message< T , Terminator , NonTrivial >::isUnread() const {
-        return ( std::atomic_ref< std::uint8_t >( const_cast< std::uint8_t& >( stateFlags.flags ) ).load() & StateFlags::unread ) != 0 ;
+        return ( stateFlags.flags.load() & StateFlags::unread ) != 0 ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    void Message< T , Terminator , NonTrivial >::reset() {
+    void Message< T , Terminator , NonTrivial >::clearContent() {
         payload = T{} ;
         stateFlags.writtenBytes = 0 ;
-        // keeps the pointer-received flag - only free() gives a received message back
-        std::atomic_ref< std::uint8_t >( stateFlags.flags ).fetch_and( StateFlags::pointerReceived ) ;
+        /* keeps the pointer-received flag - only giveBack() gives a received message back */
+        stateFlags.flags.fetch_and( StateFlags::pointerReceived ) ;
     }
 
-    // ---------------------------------------------------------------- Message::MessagePtr
+    /*-----------------------------------------------------------*/
+
+    /* Message::Ptr */
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial >::MessagePtr::MessagePtr( Message *p_message )
+    Message< T , Terminator , NonTrivial >::Ptr::Ptr( Message *p_message )
         : message( p_message ) {
         if ( message != nullptr ) message->markPointerReceived() ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial >::MessagePtr::~MessagePtr() {
-        free() ;
+    Message< T , Terminator , NonTrivial >::Ptr::~Ptr() {
+        giveBack() ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial >::MessagePtr::MessagePtr( MessagePtr &&other ) noexcept
+    Message< T , Terminator , NonTrivial >::Ptr::Ptr( Ptr &&other ) noexcept
         : message( other.message ) {
         other.message = nullptr ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    typename Message< T , Terminator , NonTrivial >::MessagePtr &Message< T , Terminator , NonTrivial >::MessagePtr::operator=( MessagePtr &&other ) noexcept {
+    typename Message< T , Terminator , NonTrivial >::Ptr &Message< T , Terminator , NonTrivial >::Ptr::operator=( Ptr &&other ) noexcept {
         if ( this != &other ) {
-            free() ;
+            giveBack() ;
             message = other.message ;
             other.message = nullptr ;
         }
@@ -148,24 +159,24 @@ namespace Sync {
     }
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial >::MessagePtr::operator bool() const {
+    Message< T , Terminator , NonTrivial >::Ptr::operator bool() const {
         return message != nullptr ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial > &Message< T , Terminator , NonTrivial >::MessagePtr::operator*() const {
+    Message< T , Terminator , NonTrivial > &Message< T , Terminator , NonTrivial >::Ptr::operator*() const {
         return *message ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    Message< T , Terminator , NonTrivial > *Message< T , Terminator , NonTrivial >::MessagePtr::operator->() const {
+    Message< T , Terminator , NonTrivial > *Message< T , Terminator , NonTrivial >::Ptr::operator->() const {
         return message ;
     }
 
     template< class T , int Terminator , class NonTrivial >
-    void Message< T , Terminator , NonTrivial >::MessagePtr::free() {
+    void Message< T , Terminator , NonTrivial >::Ptr::giveBack() {
         if ( message == nullptr ) return ;
-        message->free() ;
+        message->giveBack() ;
         message = nullptr ;
     }
 }
