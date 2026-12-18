@@ -1,5 +1,5 @@
 #pragma once
-#include <utility>
+#include "etl/utility.h"
 
 
 
@@ -22,7 +22,7 @@ public:
      */
     template <typename... Args>
     bool receive(Args&&... args){
-        return static_cast<Mode*>(this)->receive(std::forward<Args>(args)...);
+        return static_cast<Mode*>(this)->receive(etl::forward<Args>(args)...);
     }
 };
 

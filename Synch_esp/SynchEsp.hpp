@@ -2,8 +2,8 @@
 
 #include <cstdint>
 #include <cstddef>
-#include <type_traits>
-#include <array>
+#include "etl/type_traits.h"
+#include "etl/array.h"
 
 #include "baseUart.hpp"
 #include "Message.hpp"
@@ -23,9 +23,9 @@ namespace Sync {
          */
         template< class M >
         inline constexpr bool SynchMessage = Agua::isMessage< M >::value &&
-            std::is_default_constructible_v< M > &&
-            std::is_copy_constructible_v< M > && std::is_copy_assignable_v< M > &&
-            std::is_move_constructible_v< M > && std::is_move_assignable_v< M > ;
+            etl::is_default_constructible_v< M > &&
+            etl::is_copy_constructible_v< M > && etl::is_assignable_v< M& , const M& > &&
+            etl::is_move_constructible_v< M > && etl::is_assignable_v< M& , M&& > ;
     }
 
     /*-----------------------------------------------------------*/
@@ -54,10 +54,10 @@ namespace Sync {
     namespace Concept {
         namespace detail {
             template< class P , class = void >
-            struct IsSynchPlatform : std::false_type {} ;
+            struct IsSynchPlatform : etl::false_type {} ;
             template< class P >
-            struct IsSynchPlatform< P , std::void_t< typename P::uartConfig_t , typename P::port_t , typename P::EventQueue , typename P::Mutex > >
-                : std::bool_constant< ::Concept::MissionPlatform< P > > {} ;
+            struct IsSynchPlatform< P , etl::void_t< typename P::uartConfig_t , typename P::port_t , typename P::EventQueue , typename P::Mutex > >
+                : etl::bool_constant< ::Concept::MissionPlatform< P > > {} ;
         }
 
         /**
@@ -106,9 +106,9 @@ namespace Sync {
     namespace Concept {
         namespace detail {
             template< class B , class = void >
-            struct IsSynchBehaviour : std::false_type {} ;
+            struct IsSynchBehaviour : etl::false_type {} ;
             template< class B >
-            struct IsSynchBehaviour< B , std::void_t< typename B::Config > > : std::bool_constant< ::Concept::CourierBehaviour< B > > {} ;
+            struct IsSynchBehaviour< B , etl::void_t< typename B::Config > > : etl::bool_constant< ::Concept::CourierBehaviour< B > > {} ;
         }
 
         /**
@@ -119,16 +119,16 @@ namespace Sync {
 
         namespace detail {
             template< class C , class P , class = void >
-            struct IsSynchUartConfig : std::false_type {} ;
+            struct IsSynchUartConfig : etl::false_type {} ;
             template< class C , class P >
-            struct IsSynchUartConfig< C , P , std::void_t<
-                    decltype( std::declval< C& >().configure() ) ,
-                    decltype( std::declval< C& >().discardInput() ) ,
-                    decltype( std::declval< C& >().eventQueue() ) > >
-                : std::bool_constant<
-                    std::is_constructible_v< C , typename P::uartConfig_t , typename P::port_t , int , int > &&
-                    std::is_same_v< decltype( std::declval< C& >().configure() ) , bool > &&
-                    std::is_same_v< decltype( std::declval< C& >().eventQueue() ) , typename P::EventQueue > > {} ;
+            struct IsSynchUartConfig< C , P , etl::void_t<
+                    decltype( etl::declval< C& >().configure() ) ,
+                    decltype( etl::declval< C& >().discardInput() ) ,
+                    decltype( etl::declval< C& >().eventQueue() ) > >
+                : etl::bool_constant<
+                    etl::is_constructible_v< C , typename P::uartConfig_t , typename P::port_t , int , int > &&
+                    etl::is_same_v< decltype( etl::declval< C& >().configure() ) , bool > &&
+                    etl::is_same_v< decltype( etl::declval< C& >().eventQueue() ) , typename P::EventQueue > > {} ;
         }
 
         /**
@@ -206,7 +206,7 @@ namespace Sync {
      */
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform = DefaultPlatformBundle,
         class Behaviour = DefaultBehaviourBundle
     >
@@ -258,14 +258,14 @@ namespace Sync {
         /* Received messages. Bytes are written straight into the pending entry ; a finished message stays
          * where it is (no copy). Written in ring order ( continuously , overwriting ) , entries held by
          * Message_t::Ptr are skipped. The pending entry is never visible to the user. */
-        static constexpr std::size_t rxBufferSize { AnswerBuffSize + 1 } ;   /* + 1 - pending entry */
-        std::array< Message_t , rxBufferSize > rxBuffer {} ;
+        static constexpr size_t rxBufferSize { AnswerBuffSize + 1 } ;   /* + 1 - pending entry */
+        etl::array< Message_t , rxBufferSize > rxBuffer {} ;
         /* being written by the transport ( through TransportAccess ) - never visible to the user
          * (held , so nothing else takes it) ; empty - every entry is held by Message_t::Ptr , received bytes are dropped */
         typename Message_t::Ptr rxPendingEntry { &rxBuffer[ 0 ] } ;
-        std::size_t rxNewestEntryIdx { rxBufferSize } ;     /* newest finished message           ( rxBufferSize - none ) */
-        std::size_t rxNextReadEntryIdx { rxBufferSize } ;   /* last read + 1 = oldest unread one  ( rxBufferSize - none unread ) */
-        std::uint32_t lostMessages { 0 } ;                  /* times received bytes were dropped - rxPendingEntry was empty ( TransportAccess::resumePendingMessage() ) */
+        size_t rxNewestEntryIdx { rxBufferSize } ;     /* newest finished message           ( rxBufferSize - none ) */
+        size_t rxNextReadEntryIdx { rxBufferSize } ;   /* last read + 1 = oldest unread one  ( rxBufferSize - none unread ) */
+        uint32_t lostMessages { 0 } ;                  /* times received bytes were dropped - rxPendingEntry was empty ( TransportAccess::resumePendingMessage() ) */
 
         /* optional hook called after every completed message (from the transfer task) */
         void (*storedCallback)( void* ) { nullptr } ;
@@ -346,7 +346,7 @@ namespace Sync {
              *
              * @return true if an entry was taken, false if all others are held.
              */
-            bool takePendingEntry( std::size_t after ) ;
+            bool takePendingEntry( size_t after ) ;
         } ;
 
         /**
@@ -434,7 +434,7 @@ namespace Sync {
          *
          * @return Number of drops since the object was created.
          */
-        std::uint32_t countLostMessages() ;
+        uint32_t countLostMessages() ;
 
         /**
          * Returns the event group of the transfer task, see Courier::eventGroup().

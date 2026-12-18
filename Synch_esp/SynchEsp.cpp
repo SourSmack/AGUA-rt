@@ -1,8 +1,8 @@
 /* esp / FreeRTOS implementation of EspUart - all platform dependencies live here. */
-#include <type_traits>
+#include "etl/type_traits.h"
 #include <cstring>
-#include <limits>
-#include <atomic>
+#include "etl/limits.h"
+#include "etl/atomic.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "driver/uart.h"
@@ -112,7 +112,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -127,7 +127,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -144,7 +144,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -154,7 +154,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -165,7 +165,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -181,7 +181,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -190,7 +190,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -200,7 +200,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -210,7 +210,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -221,7 +221,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -230,7 +230,7 @@ namespace Sync {
 
         /* finished - stays in its entry , now visible to receive() / receivePtr() */
         Message_t &finishedMessage = *owner.rxPendingEntry ;
-        const std::size_t finishedIdx = static_cast< std::size_t >( &finishedMessage - owner.rxBuffer.data() ) ;
+        const size_t finishedIdx = static_cast< size_t >( &finishedMessage - owner.rxBuffer.data() ) ;
         finishedMessage.markUnread() ;
         owner.rxNewestEntryIdx = finishedIdx ;
         if ( owner.rxNextReadEntryIdx == rxBufferSize ) owner.rxNextReadEntryIdx = finishedIdx ;
@@ -246,7 +246,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -261,7 +261,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -272,14 +272,14 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
-    bool EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::TransportAccess::takePendingEntry( std::size_t after ) {
+    bool EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::TransportAccess::takePendingEntry( size_t after ) {
         /* ring order: after + 1 , wrapping to 0 - entries held by Message_t::Ptr (the user's or rxPendingEntry) are skipped */
-        for ( std::size_t step { 1 } ; step < rxBufferSize ; ++step ) {
-            const std::size_t i = ( after + step ) % rxBufferSize ;
+        for ( size_t step { 1 } ; step < rxBufferSize ; ++step ) {
+            const size_t i = ( after + step ) % rxBufferSize ;
             Message_t &entry = owner.rxBuffer[ i ] ;
             if ( entry.isPointerReceived() ) continue ;
 
@@ -293,7 +293,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -303,7 +303,7 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -311,9 +311,9 @@ namespace Sync {
         if ( rxNextReadEntryIdx == rxBufferSize ) return ;
         /* unread messages lie between rxNextReadEntryIdx and rxNewestEntryIdx in ring order (writing order) ;
          * read ones in between (held by Message_t::Ptr , read as newest) are skipped */
-        const std::size_t distance = ( rxNewestEntryIdx + rxBufferSize - rxNextReadEntryIdx ) % rxBufferSize ;
-        for ( std::size_t step { 1 } ; step <= distance ; ++step ) {
-            const std::size_t i = ( rxNextReadEntryIdx + step ) % rxBufferSize ;
+        const size_t distance = ( rxNewestEntryIdx + rxBufferSize - rxNextReadEntryIdx ) % rxBufferSize ;
+        for ( size_t step { 1 } ; step <= distance ; ++step ) {
+            const size_t i = ( rxNextReadEntryIdx + step ) % rxBufferSize ;
             if ( rxBuffer[ i ].isMessageComplete() && rxBuffer[ i ].isUnread() ) {
                 rxNextReadEntryIdx = i ;
                 return ;
@@ -324,14 +324,14 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
     template< typename EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::ReceiveMode mode >
     bool EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::receive( Message_t &destination ) {
         lock.lock() ;
-        const std::size_t i = ( mode == ReceiveMode::next ) ? rxNextReadEntryIdx : rxNewestEntryIdx ;
+        const size_t i = ( mode == ReceiveMode::next ) ? rxNextReadEntryIdx : rxNewestEntryIdx ;
         const bool found = ( i != rxBufferSize ) ;
         if ( found ) {
             destination = rxBuffer[ i ] ;
@@ -347,14 +347,14 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
     template< typename EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::ReceiveMode mode >
     typename Message_t::Ptr EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::receivePtr() {
         lock.lock() ;
-        std::size_t i = ( mode == ReceiveMode::next ) ? rxNextReadEntryIdx : rxNewestEntryIdx ;
+        size_t i = ( mode == ReceiveMode::next ) ? rxNextReadEntryIdx : rxNewestEntryIdx ;
         /* the oldest unread one is never held ( a Message_t::Ptr marks it read ) ; the newest may be */
         if ( i != rxBufferSize && rxBuffer[ i ].isPointerReceived() ) i = rxBufferSize ;
         if ( i == rxBufferSize ) {
@@ -370,20 +370,20 @@ namespace Sync {
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
-    std::uint32_t EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::countLostMessages() {
+    uint32_t EspUart< Message_t , AnswerBuffSize , Platform , Behaviour >::countLostMessages() {
         lock.lock() ;
-        const std::uint32_t lost = lostMessages ;
+        const uint32_t lost = lostMessages ;
         lock.unlock() ;
         return lost ;
     }
 
     template<
         class Message_t,
-        std::size_t AnswerBuffSize,
+        size_t AnswerBuffSize,
         class Platform,
         class Behaviour
     >
@@ -440,23 +440,23 @@ namespace Sync {
         switch ( event.type ) {
             case UART_DATA : {
                 /* bytes are read straight into the pending rxBuffer entry - no intermediate buffer */
-                std::size_t left { event.size } ;
+                size_t left { event.size } ;
                 while ( left > 0 ) {
                     auto &message = access.pendingEntry() ;              /* Message_t::Ptr */
                     if ( !message && !access.resumePendingMessage() ) {
                         uart_flush_input( access.uartPort() ) ;          /* every entry held - nowhere to write , bytes are dropped */
                         return true ;
                     }
-                    const etl::span< std::byte > space = message->writableSpace() ;
-                    std::size_t want = ( left < space.size() ) ? left : space.size() ;
-                    if constexpr ( std::remove_reference_t< decltype( *message ) >::terminator != Agua::noTerminator )
+                    const etl::span< etl::byte > space = message->writableSpace() ;
+                    size_t want = ( left < space.size() ) ? left : space.size() ;
+                    if constexpr ( etl::remove_reference_t< decltype( *message ) >::terminator != Agua::noTerminator )
                         want = 1 ;                                       /* one byte at a time - never past the terminator */
                     const int readLen = uart_read_bytes( access.uartPort() , space.data() , want , pdMS_TO_TICKS( 100 ) ) ;
                     if ( readLen < 0 ) return false ;
                     if ( readLen == 0 ) break ;
-                    left -= static_cast< std::size_t >( readLen ) ;
+                    left -= static_cast< size_t >( readLen ) ;
 
-                    message->addWrittenBytes( static_cast< std::uint16_t >( readLen ) ) ;
+                    message->addWrittenBytes( static_cast< uint16_t >( readLen ) ) ;
                     if ( message->isMessageComplete() ) access.finishPendingMessage() ;
                 }
                 return true ;

@@ -2,9 +2,10 @@
 
 #include <cstdint>
 #include <cstddef>
-#include <atomic>
-#include <type_traits>
-#include <utility>
+#include "etl/atomic.h"
+#include "etl/byte.h"
+#include "etl/type_traits.h"
+#include "etl/utility.h"
 #include "etl/span.h"
 
 
@@ -25,15 +26,15 @@ namespace Agua {
     namespace Concept {
         namespace detail {
             template< class NonTrivial , class T , class = void >
-            struct IsDirectMemoryAccess : std::false_type {} ;
+            struct IsDirectMemoryAccess : etl::false_type {} ;
             template< class NonTrivial , class T >
-            struct IsDirectMemoryAccess< NonTrivial , T , std::void_t<
-                    decltype( std::declval< const NonTrivial& >().directMemory( std::declval< T& >() ) ) ,
-                    decltype( std::declval< const NonTrivial& >().size( std::declval< const T& >() ) ) > >
-                : std::bool_constant<
-                    std::is_default_constructible_v< NonTrivial > &&
-                    std::is_same_v< decltype( std::declval< const NonTrivial& >().directMemory( std::declval< T& >() ) ) , std::byte* > &&
-                    std::is_convertible_v< decltype( std::declval< const NonTrivial& >().size( std::declval< const T& >() ) ) , std::uint16_t > > {} ;
+            struct IsDirectMemoryAccess< NonTrivial , T , etl::void_t<
+                    decltype( etl::declval< const NonTrivial& >().directMemory( etl::declval< T& >() ) ) ,
+                    decltype( etl::declval< const NonTrivial& >().size( etl::declval< const T& >() ) ) > >
+                : etl::bool_constant<
+                    etl::is_default_constructible_v< NonTrivial > &&
+                    etl::is_same_v< decltype( etl::declval< const NonTrivial& >().directMemory( etl::declval< T& >() ) ) , etl::byte* > &&
+                    etl::is_convertible_v< decltype( etl::declval< const NonTrivial& >().size( etl::declval< const T& >() ) ) , uint16_t > > {} ;
         }
 
         /**
@@ -42,8 +43,8 @@ namespace Agua {
          * A payload T of a Message is either trivially copyable, then bytes go straight into its
          * object representation ( capacity = sizeof( T ) ), or it needs a NonTrivial functor type.
          * NonTrivial is created on use and must be default-constructible with these const methods:
-         * - std::byte *directMemory( T& ): writable memory of T.
-         * - std::uint16_t size( const T& ): number of bytes there, the capacity of the message.
+         * - etl::byte *directMemory( T& ): writable memory of T.
+         * - uint16_t size( const T& ): number of bytes there, the capacity of the message.
          *
          * The number of received bytes is kept by Message ( writtenBytes() ), not by T.
          *
@@ -72,7 +73,7 @@ namespace Agua {
      * Example usage:
      * @code{c}
      * struct Line  { char text[ 32 ] ; } ;
-     * struct Color { std::uint8_t red , green , blue ; } ;
+     * struct Color { uint8_t red , green , blue ; } ;
      *
      * using LineMessage  = Agua::Message< Line , '\n' > ;  // ends with '\n' or after 32 bytes
      * using ColorMessage = Agua::Message< Color > ;        // always 3 bytes
@@ -81,32 +82,32 @@ namespace Agua {
     template< class T , int Terminator = noTerminator , class NonTrivial = detail::None >
     class Message {
         /* NonTrivial given - used for any T ; detail::None - object representation of a trivially copyable T */
-        static constexpr bool viaNonTrivial = !std::is_same_v< NonTrivial , detail::None > ;
+        static constexpr bool viaNonTrivial = !etl::is_same_v< NonTrivial , detail::None > ;
 
-        static_assert( std::is_default_constructible_v< T > , "Message<T>: T must be default-constructible" ) ;
-        static_assert( viaNonTrivial || std::is_trivially_copyable_v< T > ,
+        static_assert( etl::is_default_constructible_v< T > , "Message<T>: T must be default-constructible" ) ;
+        static_assert( viaNonTrivial || etl::is_trivially_copyable_v< T > ,
                        "Message<T>: T is not trivially copyable - give Message a NonTrivial functor: "
-                       "directMemory( T& ) -> std::byte* , size( const T& ) -> std::uint16_t" ) ;
+                       "directMemory( T& ) -> etl::byte* , size( const T& ) -> uint16_t" ) ;
         static_assert( !viaNonTrivial || Concept::DirectMemoryAccess< NonTrivial , T > ,
                        "Message<T , Terminator , NonTrivial>: NonTrivial must be default-constructible with "
-                       "directMemory( T& ) -> std::byte* , size( const T& ) -> std::uint16_t" ) ;
+                       "directMemory( T& ) -> etl::byte* , size( const T& ) -> uint16_t" ) ;
         static_assert( Terminator == noTerminator || ( Terminator >= 0 && Terminator <= 0xFF ) ,
                        "Message: Terminator must be a byte value or noTerminator" ) ;
 
     private:
         /* uint8_t when the capacity is known at compile time and fits 255 bytes , uint16_t otherwise */
         static constexpr bool smallCounter = !viaNonTrivial && sizeof( T ) <= 0xFF ;
-        using Counter = std::conditional_t< smallCounter , std::uint8_t , std::uint16_t > ;
+        using Counter = etl::conditional_t< smallCounter , uint8_t , uint16_t > ;
 
         /* state of the message: how many bytes are written , how it ended , who holds it */
         struct StateFlags {
             Counter writtenBytes { 0 } ;   /* bytes already written (terminator excluded) */
-            std::atomic< std::uint8_t > flags { 0 } ;   /* the bits below */
-            static constexpr std::uint8_t terminated      { 1 << 0 } ;   /* ended by the Terminator byte */
-            static constexpr std::uint8_t pointerReceived { 1 << 1 } ;   /* held by a Ptr */
-            static constexpr std::uint8_t unread          { 1 << 2 } ;   /* finished , not read yet ( ReceiveMode::next ) */
+            etl::atomic< uint8_t > flags { 0 } ;   /* the bits below */
+            static constexpr uint8_t terminated      { 1 << 0 } ;   /* ended by the Terminator byte */
+            static constexpr uint8_t pointerReceived { 1 << 1 } ;   /* held by a Ptr */
+            static constexpr uint8_t unread          { 1 << 2 } ;   /* finished , not read yet ( ReceiveMode::next ) */
 
-            /* std::atomic isn't copyable - copying written out , so Message stays copyable */
+            /* etl::atomic isn't copyable - copying written out , so Message stays copyable */
             StateFlags() = default ;
             StateFlags( const StateFlags &other ) noexcept ;
             StateFlags &operator=( const StateFlags &other ) noexcept ;
@@ -115,10 +116,10 @@ namespace Agua {
         T payload {} ;
         StateFlags stateFlags {} ;
 
-        std::uint16_t capacity() const ;
+        uint16_t capacity() const ;
 
     public:
-        static constexpr std::uint16_t maxBytes { static_cast< Counter >( -1 ) } ;   /* 255 or 65535 bytes */
+        static constexpr uint16_t maxBytes { static_cast< Counter >( -1 ) } ;   /* 255 or 65535 bytes */
         static constexpr int terminator { Terminator } ;
 
         /**
@@ -126,7 +127,7 @@ namespace Agua {
          *
          * @return The free part of the payload, empty when the capacity is full.
          */
-        etl::span< std::byte > writableSpace() ;
+        etl::span< etl::byte > writableSpace() ;
 
         /**
          * Reports bytes written at writableSpace(), adding them to writtenBytes(). Stops at the
@@ -137,7 +138,7 @@ namespace Agua {
          * @return How many of them belong to this message, including the terminator. 0 if the
          *   message was already complete.
          */
-        std::uint16_t addWrittenBytes( std::uint16_t n ) ;
+        uint16_t addWrittenBytes( uint16_t n ) ;
 
         /**
          * Returns the payload. Only the first writtenBytes() bytes were received.
@@ -151,7 +152,7 @@ namespace Agua {
          *
          * @return Number of bytes.
          */
-        std::uint16_t writtenBytes() const ;
+        uint16_t writtenBytes() const ;
 
         /**
          * Checks whether the message ended, by the Terminator or by a full capacity.
@@ -257,11 +258,11 @@ namespace Agua {
     };
 
     /**
-     * std::true_type if M is an Agua::Message< T , Terminator , NonTrivial >.
+     * etl::true_type if M is an Agua::Message< T , Terminator , NonTrivial >.
      */
     template< class M >
-    struct isMessage : std::false_type {} ;
+    struct isMessage : etl::false_type {} ;
     template< class T , int Terminator , class NonTrivial >
-    struct isMessage< Message< T , Terminator , NonTrivial > > : std::true_type {} ;
+    struct isMessage< Message< T , Terminator , NonTrivial > > : etl::true_type {} ;
 }
 #include "Message.cpp"

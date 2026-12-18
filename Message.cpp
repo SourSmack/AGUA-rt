@@ -6,24 +6,24 @@ namespace Agua {
     /* Message */
 
     template< class T , int Terminator , class NonTrivial >
-    std::uint16_t Message< T , Terminator , NonTrivial >::capacity() const {
+    uint16_t Message< T , Terminator , NonTrivial >::capacity() const {
         if constexpr ( viaNonTrivial ) {
-            const std::size_t own = NonTrivial{}.size( payload ) ;
-            return ( own < maxBytes ) ? static_cast< std::uint16_t >( own ) : maxBytes ;
+            const size_t own = NonTrivial{}.size( payload ) ;
+            return ( own < maxBytes ) ? static_cast< uint16_t >( own ) : maxBytes ;
         } else {
             static_assert( sizeof( T ) <= maxBytes , "Message: sizeof(T) exceeds 65535 bytes" ) ;
-            return static_cast< std::uint16_t >( sizeof( T ) ) ;
+            return static_cast< uint16_t >( sizeof( T ) ) ;
         }
     }
 
     template< class T , int Terminator , class NonTrivial >
-    etl::span< std::byte > Message< T , Terminator , NonTrivial >::writableSpace() {
-        std::byte *start ;
+    etl::span< etl::byte > Message< T , Terminator , NonTrivial >::writableSpace() {
+        etl::byte *start ;
         if constexpr ( viaNonTrivial )
             start = NonTrivial{}.directMemory( payload ) ;
         else
-            start = reinterpret_cast< std::byte* >( &payload ) ;   /* object representation - legal for trivially copyable T */
-        return etl::span< std::byte >( start + writtenBytes() , static_cast< std::size_t >( capacity() - writtenBytes() ) ) ;
+            start = reinterpret_cast< etl::byte* >( &payload ) ;   /* object representation - legal for trivially copyable T */
+        return etl::span< etl::byte >( start + writtenBytes() , static_cast< size_t >( capacity() - writtenBytes() ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
@@ -32,7 +32,7 @@ namespace Agua {
     }
 
     template< class T , int Terminator , class NonTrivial >
-    std::uint16_t Message< T , Terminator , NonTrivial >::writtenBytes() const {
+    uint16_t Message< T , Terminator , NonTrivial >::writtenBytes() const {
         return stateFlags.writtenBytes ;
     }
 
@@ -42,18 +42,18 @@ namespace Agua {
     }
 
     template< class T , int Terminator , class NonTrivial >
-    std::uint16_t Message< T , Terminator , NonTrivial >::addWrittenBytes( std::uint16_t n ) {
+    uint16_t Message< T , Terminator , NonTrivial >::addWrittenBytes( uint16_t n ) {
         if ( isMessageComplete() ) return 0 ;
-        const std::uint16_t room = static_cast< std::uint16_t >( capacity() - writtenBytes() ) ;
+        const uint16_t room = static_cast< uint16_t >( capacity() - writtenBytes() ) ;
         if ( n > room ) n = room ;
 
         if constexpr ( Terminator != noTerminator ) {
-            const std::byte *frames = writableSpace().data() ;
-            for ( std::uint16_t i { 0 } ; i < n ; ++i ) {
-                if ( frames[ i ] == static_cast< std::byte >( Terminator ) ) {
+            const etl::byte *frames = writableSpace().data() ;
+            for ( uint16_t i { 0 } ; i < n ; ++i ) {
+                if ( frames[ i ] == static_cast< etl::byte >( Terminator ) ) {
                     stateFlags.writtenBytes = static_cast< Counter >( writtenBytes() + i ) ;
                     markTerminated() ;
-                    return static_cast< std::uint16_t >( i + 1 ) ;   /* terminator consumed , not stored */
+                    return static_cast< uint16_t >( i + 1 ) ;   /* terminator consumed , not stored */
                 }
             }
         }
@@ -101,7 +101,7 @@ namespace Agua {
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::giveBack() {
-        stateFlags.flags.fetch_and( static_cast< std::uint8_t >( ~StateFlags::pointerReceived ) ) ;
+        stateFlags.flags.fetch_and( static_cast< uint8_t >( ~StateFlags::pointerReceived ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
@@ -111,7 +111,7 @@ namespace Agua {
 
     template< class T , int Terminator , class NonTrivial >
     void Message< T , Terminator , NonTrivial >::markRead() {
-        stateFlags.flags.fetch_and( static_cast< std::uint8_t >( ~StateFlags::unread ) ) ;
+        stateFlags.flags.fetch_and( static_cast< uint8_t >( ~StateFlags::unread ) ) ;
     }
 
     template< class T , int Terminator , class NonTrivial >
